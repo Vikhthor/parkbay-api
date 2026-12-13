@@ -1,0 +1,13 @@
+database.db
+scripts.py
+.venv/
+logs/
+public/files/*
+!public/files/.gitkeep
+*.egg-info
+.env
+*.db
+alembic.ini
+alembic/
+*.pyc
+__pycache__/
