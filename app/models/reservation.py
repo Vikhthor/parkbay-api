@@ -25,6 +25,7 @@ class PaymentStatus(str, Enum):
 
 class PaymentMethod(str, Enum):
     wallet = "Wallet"
+    online = "Online"
     cash = "Cash"
 
 class Reservation(SQLModel, table=True):
@@ -43,7 +44,7 @@ class Reservation(SQLModel, table=True):
     transaction_id: uuid.UUID | None = Field(default=None, index=True, foreign_key="wallet_transaction.id")
     transaction: "WalletTransaction" = Relationship(sa_relationship_kwargs={"foreign_keys": "[Reservation.transaction_id]"})
     access_code: str | None = Field(default=None)
-    check_in_method: CheckInMethod
+    check_in_method: CheckInMethod | None = Field(default=None)
     status: Status
     payment_status: PaymentStatus
     payment_method: PaymentMethod | None = Field(default=None)

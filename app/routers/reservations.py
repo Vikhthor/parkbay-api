@@ -7,14 +7,16 @@ from datetime import datetime
 from uuid import UUID
 import random
 from app.db import engine, Session, get_db, select, col, or_, func, get_count
-from app.models import Reservation, User, Park
+from app.models import Reservation, User, Park, Vehicle
 from app.utils import FilterParams, get_current_user, get_datetime, cint, flt, getdate
+from app.date_utils import now_datetime_tz
 
 class ReservationFilterParams(FilterParams):
     park_id: UUID | None = None
     customer_id: UUID | None = None
 
-class Vehicle(BaseModel):
+class VehicleModel(BaseModel):
+    id: str | None = None
     license_number: str
     vehicle_model: str
     vehicle_color: str | None = None
@@ -22,17 +24,17 @@ class Vehicle(BaseModel):
 
 class ReservationModel(BaseModel):
     model_config = {"extra": "forbid"}
-    customer_id: UUID
+    customer_id: UUID | None = None
     start_time: datetime
     end_time: datetime
     in_time: datetime | None = None
     out_time: datetime | None = None
     check_in_method: str | None = None
     status: str | None = "Reserved"
-    payment_status: str
+    payment_status: str | None = None
     amount_paid: float | None = 0
     vehicle_id: UUID | None = None
-    vehicle: Vehicle | None = None
+    vehicle: VehicleModel | None = None
     park_id: UUID
 
 class ReservationUpdateModel(BaseModel):
@@ -41,7 +43,7 @@ class ReservationUpdateModel(BaseModel):
     check_in_method: str | None = None
     status: str | None = "Reserved"
     vehicle_id: UUID | None = None
-    vehicle: Vehicle | None = None
+    vehicle: VehicleModel | None = None
 
 router = APIRouter(
     prefix="/v1/reservations",
@@ -172,8 +174,8 @@ async def create_reservation(
 
     new_reservation = Reservation(
         customer_id = reservation.customer_id,
-        start_time = reservation.start_time,
-        end_time = reservation.end_time,
+        start_time = now_datetime_tz(reservation.start_time),
+        end_time = now_datetime_tz(reservation.end_time),
         in_time = reservation.in_time,
         out_time = reservation.out_time,
         rate = park.rate,
@@ -181,22 +183,22 @@ async def create_reservation(
         amount = amount,
         amount_paid = reservation.amount_paid if reservation.check_in_method != "mobile_app" else 0,
         overstay_fee = get_overstay_fee(reservation, park),
-        access_code = None if reservation.status != "Pending" else generate_access_code(),
-        status = reservation.status,
-        payment_status = reservation.payment_status,
+        access_code = generate_access_code(), # None if reservation.status != "Pending" else generate_access_code(),
+        status = reservation.status or "Pending",
+        payment_status = reservation.payment_status or "Pending",
         payment_method = "Cash" if reservation.payment_status == "Paid" else None,
         check_in_method = reservation.check_in_method,
         vehicle_id = reservation.vehicle_id,
         vehicle = vehicle,
         park_id = reservation.park_id,
         owner_id=current_user.id,
-        created_at=get_datetime(),
-        updated_at=get_datetime()
+        created_at=now_datetime_tz(),
+        updated_at=now_datetime_tz()
     )
     db.add(new_reservation)
     db.commit()
     db.refresh(new_reservation)
-    return reservation
+    return new_reservation
 
 @router.put("/{reservation_id}", status_code=status.HTTP_200_OK)
 async def update_reservation(

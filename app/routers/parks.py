@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Annotated, Literal
 import json
 import math
-from datetime import datetime, timedelta, timezone, time
+from datetime import datetime, date, timedelta, timezone, time
 from uuid import UUID
 from app.db import engine, Session, get_db, select, col, or_, func
 from app.models import User, Park, Wallet, Reservation, UserPermission, File as FileUpload
@@ -340,3 +340,28 @@ async def upload_profile_image(
         "images": park.images
     }
     return resp_data
+
+@router.get("/reserved-time-slots/{park_id}")
+async def get_reserved_time_slots(
+    park_id: Annotated[UUID, Path(title="The ID of the park to get")],
+    db: Annotated[Session, Depends(get_db)]
+):
+    """
+       Get single park
+    """
+    park = db.get(Park, park_id)
+    if not park:
+        raise HTTPException(status_code=404, detail="Park not found")
+
+    reservations = db.exec(select(Reservation).where(
+        Reservation.park_id == park_id,
+        Reservation.start_time >= now_datetime_tz()
+    )).all()
+    reserved_time_slots = [
+        {
+            "start_time": reservation.start_time,
+            "end_time": reservation.end_time,
+        }
+        for reservation in reservations
+    ]
+    return reserved_time_slots
