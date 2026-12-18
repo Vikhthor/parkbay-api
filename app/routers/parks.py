@@ -105,8 +105,11 @@ class ParkFilterParams(FilterParams):
 class ParkModel(BaseModel):
     model_config = {"extra": "forbid"}
     park_name: str # user park
-    logo: str
+    logo: str | None = None
     address: str
+    city: str | None = None
+    state: str | None = None
+    country: str | None = None
 
 class ParkUpdateModel(BaseModel):
     model_config = {"extra": "forbid"}
@@ -234,13 +237,22 @@ async def create_park(
         park_name = park.park_name,
         logo = park.logo,
         address = park.address,
-        created_at=get_datetime(),
-        updated_at=get_datetime()
+        city = park.city,
+        state = park.state,
+        country = park.country,
+        created_at=now_datetime_tz(),
+        updated_at=now_datetime_tz()
     )
     db.add(park)
     db.commit()
     db.refresh(park)
-    return park
+
+    resp_data = {
+        **park.model_dump(),
+        "brand_icon": park.brand_icon,
+        "images": park.images
+    }
+    return resp_data
 
 @router.put("/{park_id}", status_code=status.HTTP_200_OK)
 async def update_park(

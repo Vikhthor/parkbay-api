@@ -4,7 +4,7 @@ from typing import Optional
 from app.date_utils import now_datetime_tz
 from datetime import datetime, time
 import uuid
-from sqlalchemy import CheckConstraint, Column, Double, Index, func
+from sqlalchemy import CheckConstraint, Column, Double, Text, Index, func
 
 class Status(str, Enum):
     open = "Open"
@@ -61,7 +61,7 @@ class Park(SQLModel, table=True):
     users: list["User"] = Relationship(back_populates="park", sa_relationship_kwargs={"foreign_keys": "[User.park_id]"})
     enable_2fa: bool | None = Field(default=False)
     rating: float | None = Field(default=0)
-    description: str | None = Field(default=None)
+    description: str | None = Field(default=None, sa_type=Text)
     rate: float | None = Field(default=0)
     unit_type: str | None = Field(default=None) # minute, hour etc
     opening_time: time | None = Field(default=None)
