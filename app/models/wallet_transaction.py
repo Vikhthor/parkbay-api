@@ -11,6 +11,11 @@ class TransactionType(str, Enum):
     payment = "Payment"
     payout = "Payout"
 
+class TransactionStatus(str, Enum):
+    pending = "Pending"
+    success = "Success"
+    failed = "Failed"
+
 class ReferenceType(str, Enum):
     reservation = "Reservation"
 
@@ -30,11 +35,16 @@ class WalletTransaction(SQLModel, table=True):
     currency: Currency | None = Field(default="NGN")
     description: str | None = Field(default=None)
     transaction_type: TransactionType
+    status: TransactionStatus | None = Field(default="Pending")
     bank_name: str | None = Field(default=None)
     account_name: str | None = Field(default=None)
     account_number: str | None = Field(default=None)
     reference_type: ReferenceType | None = Field(default=None)
-    reference_id: uuid.UUID | None = None
+    reference_id: uuid.UUID | None = Field(default=None)
+    gateway_provider: str | None = Field(default=None)
+    gateway_reference: str | None = Field(default=None)
+    payment_channel: str | None = Field(default=None)
+    paid_at: datetime | None  = Field(default_factory=now_datetime_tz)
     owner_id: uuid.UUID | None = Field(default=None, index=True, foreign_key="user.id")
     created_by: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[WalletTransaction.owner_id]"})
     created_at: datetime | None  = Field(default_factory=now_datetime_tz)

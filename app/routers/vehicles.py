@@ -10,7 +10,7 @@ from app.models import Vehicle, User
 from app.utils import FilterParams, get_current_user, get_datetime
 
 class VehicleFilterParams(FilterParams):
-    organization_id: UUID
+    vehicle_type: UUID | None = None
 
 class VehicleModel(BaseModel):
     model_config = {"extra": "forbid"}

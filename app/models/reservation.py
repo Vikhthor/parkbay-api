@@ -17,6 +17,7 @@ class Status(str, Enum):
     parked = "Parked"
     reserved = "Reserved"
     completed = "Completed"
+    expired = "Expired"
 
 class PaymentStatus(str, Enum):
     paid = "Paid"

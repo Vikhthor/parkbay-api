@@ -13,6 +13,7 @@ from app.date_utils import now_datetime_tz
 
 class ReservationFilterParams(FilterParams):
     park_id: UUID | None = None
+    user_type: str | None = "Customer"
     customer_id: UUID | None = None
 
 class VehicleModel(BaseModel):
@@ -30,7 +31,7 @@ class ReservationModel(BaseModel):
     in_time: datetime | None = None
     out_time: datetime | None = None
     check_in_method: str | None = None
-    status: str | None = "Reserved"
+    status: str | None = "Pending"
     payment_status: str | None = None
     amount_paid: float | None = 0
     vehicle_id: UUID | None = None
@@ -41,7 +42,7 @@ class ReservationUpdateModel(BaseModel):
     in_time: datetime | None = None
     out_time: datetime | None = None
     check_in_method: str | None = None
-    status: str | None = "Reserved"
+    status: str | None = None
     vehicle_id: UUID | None = None
     vehicle: VehicleModel | None = None
 
@@ -63,6 +64,9 @@ async def get_reservation(
     """
     # reservation = db.get(Reservation, reservation_id)
     query_filters = [Reservation.id == reservation_id]
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Not permitted")
+    
     if current_user.user_type == "Customer":
         query_filters.append(Reservation.customer_id == current_user.id)
 
@@ -76,9 +80,14 @@ async def get_reservation(
         raise HTTPException(status_code=404, detail="Reservation not found")
     resp_data = {
         **reservation.model_dump(),
+        "park": reservation.park,
+        "vehicle": reservation.vehicle,
         "created_by": reservation.created_by
     }
     return resp_data
+
+def validate_park_user(user, db):
+    pass
 
 @router.get("/")
 async def get_reservations(
@@ -95,13 +104,17 @@ async def get_reservations(
         offset = limit*(filter_query.page - 1)
 
     query_filters = []
-    if current_user.user_type == "Customer":
+    is_park_user = filter_query.park_id and validate_park_user(current_user, db)
+
+    if filter_query.user_type == "Customer":
+        if not current_user:
+            return []
         query_filters.append(Reservation.customer_id == current_user.id)
-    elif filter_query.customer_id:
-        query_filters.append(Reservation.customer_id == filter_query.customer_id)
     
-    if filter_query.park_id:
+    if is_park_user:
         query_filters.append(Reservation.park_id == filter_query.park_id)
+        if filter_query.customer_id:
+            query_filters.append(Reservation.customer_id == filter_query.customer_id)
     
     statement = select(
         Reservation
@@ -112,6 +125,8 @@ async def get_reservations(
 
     resp_data = [{
         **reservation.model_dump(),
+        "park": reservation.park,
+        "vehicle": reservation.vehicle,
         "created_by": reservation.created_by
     } for reservation in reservations]
     return resp_data
@@ -157,6 +172,11 @@ async def create_reservation(
     """
     park = db.get(Park, reservation.park_id)
     duration_in_secs = (get_datetime(reservation.end_time) - get_datetime(reservation.start_time)).total_seconds()
+    if duration_in_secs <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Start time must be earlier than end time",
+        )
     duration = cint(duration_in_secs/60)
     if park.unit_type == "Hours":
         duration = cint(duration_in_secs/3600)
@@ -165,10 +185,14 @@ async def create_reservation(
     vehicle = None
     if reservation.vehicle:
         vehicle = Vehicle(
-            license_number = reservation.vehicle.license_number,
+            license_number = reservation.vehicle.license_number.upper(),
             vehicle_model = reservation.vehicle.vehicle_model,
             vehicle_color = reservation.vehicle.vehicle_color,
-            vehicle_type = reservation.vehicle.vehicle_type
+            vehicle_type = reservation.vehicle.vehicle_type,
+            user_id=current_user.id,
+            owner_id=current_user.id,
+            created_at=now_datetime_tz(),
+            updated_at=now_datetime_tz()
         )
         db.add(vehicle)
 
@@ -235,7 +259,11 @@ async def update_reservation(
                 license_number = v.license_number,
                 vehicle_model = v.vehicle.vehicle_model,
                 vehicle_color = v.vehicle.vehicle_color,
-                vehicle_type = v.vehicle_type
+                vehicle_type = v.vehicle_type,
+                user_id = current_user.id,
+                owner_id = current_user.id,
+                created_at = now_datetime_tz(),
+                updated_at = now_datetime_tz()
             )
             current_reservation.vehicle = vehicle
         current_reservation.sqlmodel_update({k: v})

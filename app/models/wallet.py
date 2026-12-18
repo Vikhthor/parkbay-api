@@ -36,6 +36,7 @@ class Wallet(SQLModel, table=True):
     user: Optional[User] = Relationship(back_populates="wallet", sa_relationship_kwargs={"foreign_keys": "[Wallet.user_id]"})
     park_id: uuid.UUID | None = Field(default=None, unique=True, index=True, foreign_key="park.id")
     park: Optional[Park] = Relationship(back_populates="wallet", sa_relationship_kwargs={"foreign_keys": "[Wallet.park_id]"})
+    reference: str | None = Field(default=None)
     bank_name: str | None = Field(default=None)
     account_name: str | None = Field(default=None)
     account_number: str | None = Field(default=None)

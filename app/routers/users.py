@@ -134,7 +134,9 @@ async def login(
     user_data = {
         **user.model_dump(),
         "user_permissions": get_user_permissions(user),
-        "image": "" if not user.image else user.image.file_name
+        "image": "" if not user.image else user.image.file_name,
+        "vehicles": user.vehicles,
+        "wallet": user.wallet,
     }
     return {"access_token": access_token, "token_type": "bearer", "user": user_data}
 
@@ -284,15 +286,25 @@ async def signup_user(
         "id": user.id,
         "first_name": user.first_name,
         "last_name": user.last_name,
+        "full_name": user.full_name,
+        "image": user.image,
         "email": user.email,
         "phone": user.phone,
         "user_type": user.user_type,
         "park_id": user.park_id,
+        "vehicles": user.vehicles,
+        "wallet": user.wallet,
         "disabled": user.disabled,
         "created_at": user.created_at,
         "updated_at": user.updated_at
     }
-    return user_data
+
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user.email}, expires_delta=access_token_expires
+    )
+
+    return {"access_token": access_token, "token_type": "bearer", "user": user_data}
 
 @router.post("/invite")
 async def invite_user(

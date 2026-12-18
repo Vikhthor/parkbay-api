@@ -8,7 +8,7 @@ import random
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
-from .routers import users, roles, files, parks, payments, reservations
+from .routers import users, roles, files, parks, payments, reservations, vehicles
 
 from .db import create_db_and_tables
 
@@ -45,3 +45,4 @@ app.include_router(files.router)
 app.include_router(parks.router)
 app.include_router(payments.router)
 app.include_router(reservations.router)
+app.include_router(vehicles.router)

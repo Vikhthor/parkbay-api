@@ -99,6 +99,8 @@ class ParkFilterParams(FilterParams):
     latitude: str | None = None
     longitude: str | None = None
     radius: float | None = None
+    limit: int | None = Field(100, gt=0, le=1000)
+    order_by: Literal["created_at", "updated_at", "nearest", "nearby"] | None = "created_at"
 
 class ParkModel(BaseModel):
     model_config = {"extra": "forbid"}
@@ -191,7 +193,8 @@ async def get_parks(
             parks_dist = find_nearby(db, lat, lon, radius, limit)
             parks = [park for park, distance in parks_dist]
         elif order_by == "nearest":
-            parks = find_nearest(db, lat, lon, limit)
+            parks_dist = find_nearest(db, lat, lon, limit)
+            parks = [park for park, distance in parks_dist]
     else:
         if filter_query.page and not offset:
             offset = limit*(filter_query.page - 1)

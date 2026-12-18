@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     mail_from: str | None = None
     app_url: str | None = None
     paystack_secret_key: str | None = None
+    stadia_maps_api_key: str | None = None
+    maptiler_api_key: str | None = None
+    locationiq_api_key: str | None = None
+    geoapify_api_key: str | None = None
 
 @lru_cache
 def get_settings():
