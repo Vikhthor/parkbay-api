@@ -172,7 +172,7 @@ async def create_reservation(
     reservation: ReservationModel, 
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)]
-) -> Reservation:
+):
     """
        Create new reservation
     """
@@ -184,8 +184,10 @@ async def create_reservation(
             detail="Start time must be earlier than end time",
         )
     duration = cint(duration_in_secs/60)
-    if park.unit_type == "Hours":
+    if park.unit_type == "hour":
         duration = cint(duration_in_secs/3600)
+    elif park.unit_type == "day":
+        duration = cint(duration_in_secs/86400)
     amount = flt(duration*park.rate, 2)
 
     vehicle = None
@@ -225,16 +227,17 @@ async def create_reservation(
         created_at=now_datetime_tz(),
         updated_at=now_datetime_tz()
     )
+
+    resp_data = {
+        "park": park.model_dump(),
+        "vehicle": vehicle.model_dump(),
+    }
+    
     db.add(new_reservation)
     db.commit()
     db.refresh(new_reservation)
 
-    resp_data = {
-        **new_reservation.model_dump(),
-        "park": new_reservation.park,
-        "vehicle": new_reservation.vehicle,
-        "created_by": new_reservation.created_by
-    }
+    resp_data.update(**new_reservation.model_dump())
     return resp_data
 
 @router.put("/{reservation_id}", status_code=status.HTTP_200_OK)
