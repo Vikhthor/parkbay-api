@@ -31,8 +31,8 @@ class PaymentMethod(str, Enum):
 
 class Reservation(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    customer_id: uuid.UUID = Field(index=True, foreign_key="user.id")
-    customer: User = Relationship(sa_relationship_kwargs={"foreign_keys": "[Reservation.customer_id]"})
+    customer_id: uuid.UUID | None = Field(default=None, index=True, foreign_key="user.id")
+    customer: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[Reservation.customer_id]"})
     start_time: datetime
     end_time: datetime
     in_time: datetime | None = Field(default=None)

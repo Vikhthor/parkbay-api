@@ -7,7 +7,7 @@ from datetime import datetime
 from uuid import UUID
 import random
 from app.db import engine, Session, get_db, select, col, or_, func, get_count
-from app.models import Reservation, User, Park, Vehicle
+from app.models import Reservation, User, Park, Vehicle, ParkReview
 from app.utils import FilterParams, get_current_user, get_datetime, cint, flt, getdate
 from app.date_utils import now_datetime_tz
 
@@ -46,6 +46,10 @@ class ReservationUpdateModel(BaseModel):
     vehicle_id: UUID | None = None
     vehicle: VehicleModel | None = None
 
+class ReviewModel(BaseModel):
+    rating: float | None = 1
+    comment: str | None = None
+
 router = APIRouter(
     prefix="/v1/reservations",
     tags=["reservations"],
@@ -64,10 +68,8 @@ async def get_reservation(
     """
     # reservation = db.get(Reservation, reservation_id)
     query_filters = [Reservation.id == reservation_id]
-    if not current_user:
-        raise HTTPException(status_code=401, detail="Not permitted")
     
-    if current_user.user_type == "Customer":
+    if current_user and current_user.user_type == "Customer":
         query_filters.append(Reservation.customer_id == current_user.id)
 
     reservation = db.exec(select(
@@ -78,6 +80,10 @@ async def get_reservation(
     
     if not reservation:
         raise HTTPException(status_code=404, detail="Reservation not found")
+
+    if not current_user and reservation.owner_id:
+        raise HTTPException(status_code=401, detail="Not permitted")
+    
     resp_data = {
         **reservation.model_dump(),
         "park": reservation.park,
@@ -189,8 +195,8 @@ async def create_reservation(
             vehicle_model = reservation.vehicle.vehicle_model,
             vehicle_color = reservation.vehicle.vehicle_color,
             vehicle_type = reservation.vehicle.vehicle_type,
-            user_id=current_user.id,
-            owner_id=current_user.id,
+            user_id = None if not current_user else current_user.id,
+            owner_id = None if not current_user else current_user.id,
             created_at=now_datetime_tz(),
             updated_at=now_datetime_tz()
         )
@@ -215,14 +221,21 @@ async def create_reservation(
         vehicle_id = reservation.vehicle_id,
         vehicle = vehicle,
         park_id = reservation.park_id,
-        owner_id=current_user.id,
+        owner_id = None if not current_user else current_user.id,
         created_at=now_datetime_tz(),
         updated_at=now_datetime_tz()
     )
     db.add(new_reservation)
     db.commit()
     db.refresh(new_reservation)
-    return new_reservation
+
+    resp_data = {
+        **new_reservation.model_dump(),
+        "park": new_reservation.park,
+        "vehicle": new_reservation.vehicle,
+        "created_by": new_reservation.created_by
+    }
+    return resp_data
 
 @router.put("/{reservation_id}", status_code=status.HTTP_200_OK)
 async def update_reservation(
@@ -271,7 +284,7 @@ async def update_reservation(
     current_reservation.amount = amount
     if current_reservation.status != "Completed":
         current_reservation.overstay_fee = get_overstay_fee(reservation, park)
-    current_reservation.updated_at = get_datetime()
+    current_reservation.updated_at = now_datetime_tz()
     current_reservation.modifier_id = current_user.id
     db.add(current_reservation)
     db.commit()
@@ -297,3 +310,41 @@ async def delete_reservation(
     db.delete(current_reservation)
     db.commit()
     return
+
+@router.post("/review/{reservation_id}", status_code=status.HTTP_200_OK)
+async def add_review(
+    reservation_id: Annotated[UUID, Path(title="The ID of the reservation to update")],
+    review: ReviewModel, 
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)]
+) -> Reservation:
+    """
+        Update existing reservation
+    """
+    current_reservation = db.get(Reservation, reservation_id)
+    if not current_reservation:
+        raise HTTPException(status_code=404, detail="Reservation not found")
+
+    user_review = db.exec(select(
+        ParkReview
+    ).where(
+        ParkReview.reservation_id == current_reservation.id
+    )).first()
+    if user_review:
+        user_review.rating = review.rating
+        user_review.comment = review.comment
+    else:
+        user_review = ParkReview(
+            rating = review.rating,
+            comment = review.comment,
+            reservation_id = current_reservation.id,
+            park_id = current_reservation.park_id,
+            owner_id = current_user.id,
+            created_at=now_datetime_tz(),
+            updated_at=now_datetime_tz()
+        )
+    
+    db.add(user_review)
+    db.commit()
+    db.refresh(user_review)
+    return user_review
