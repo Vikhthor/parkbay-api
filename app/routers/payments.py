@@ -51,7 +51,19 @@ class WalletTransactionModel(BaseModel):
     model_config = {"extra": "forbid"}
     park_id: UUID | None = None
 
+class EyoWebhookModel(BaseModel):
+    model_config = {"extra": "allow"}
+    status: str | None = None
 
+@router.post("/webhook/eyo")
+async def handle_eyo_webhook(
+    payload: EyoWebhookModel,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)]
+):
+    print("Eyo Webhook: ", payload)
+    return {"status": "success"}
+    
 class PaystackWebhookModel(BaseModel):
     model_config = {"extra": "allow"}
     event: str
@@ -68,6 +80,7 @@ async def handle_paystack_webhook(
         raise HTTPException(status_code=403, detail="Forbidden")
 
     webhook_data = _dict(payload.data)
+    print("Paystack Webhook", payload)
     if payload.event == "charge.success":
         # Create wallet txn crediting park's ledger balance and debit wallet pool instead of user wallet and reference reservation
         txn_status = webhook_data.status
@@ -96,6 +109,11 @@ async def handle_paystack_webhook(
             "paid_at": webhook_data.paid_at
         }
         create_transaction(db, **txn_data)
+        if reference_type == "reservation" and txn_status == "success":
+            reservation.payment_status = "Paid"
+            reservation.payment_method = "Online"
+            db.add(reservation)
+            db.commit()
 
     elif payload.event.startswith("charge.dispute"):
         pass
@@ -156,26 +174,35 @@ def create_transaction(db, **kwargs):
     txn_type = kwargs.get("transaction_type") or "Payment"
     if txn_type == "Payout":
         description = ""
-    txn = WalletTransaction(
-        debit_wallet = kwargs.get("debit_wallet"),
-        credit_wallet = kwargs.get("credit_wallet"),
-        amount = kwargs.get("amount"),
-        fee = 0,
-        currency = kwargs.get("currency"),
-        description = description,
-        bank_name = kwargs.get("bank_name"),
-        account_name = kwargs.get("account_name"),
-        account_number = kwargs.get("account_number"),
-        transaction_type = txn_type,
-        reference_type = ref_type,
-        reference_id = kwargs.get("reference"),
-        status = kwargs.get("status").title(),
-        gateway_provider = kwargs.get("gateway_provider"),
-        gateway_reference = kwargs.get("gateway_reference"),
-        payment_channel = kwargs.get("payment_channel"),
-        paid_at = None if not kwargs.get("paid_at") else get_datetime(kwargs.get("paid_at")),
-        created_at=get_datetime(),
-        updated_at=get_datetime()
-    )
+    txn = db.exec(select(WalletTransaction).where(
+        WalletTransaction.gateway_provider == "Paystack",
+        WalletTransaction.gateway_reference == kwargs.get("gateway_reference")
+    )).first()
+    if not txn:
+        txn = WalletTransaction(
+            debit_wallet = kwargs.get("debit_wallet"),
+            credit_wallet = kwargs.get("credit_wallet"),
+            amount = kwargs.get("amount"),
+            fee = 0,
+            currency = kwargs.get("currency"),
+            description = description,
+            bank_name = kwargs.get("bank_name"),
+            account_name = kwargs.get("account_name"),
+            account_number = kwargs.get("account_number"),
+            transaction_type = txn_type,
+            reference_type = ref_type,
+            reference_id = kwargs.get("reference"),
+            status = kwargs.get("status").title(),
+            gateway_provider = kwargs.get("gateway_provider"),
+            gateway_reference = kwargs.get("gateway_reference"),
+            payment_channel = kwargs.get("payment_channel"),
+            paid_at = None if not kwargs.get("paid_at") else get_datetime(kwargs.get("paid_at")),
+            created_at=get_datetime(),
+            updated_at=get_datetime()
+        )
+    else:
+        txn.status = kwargs.get("status").title()
+        txn.paid_at = None if not kwargs.get("paid_at") else get_datetime(kwargs.get("paid_at"))
+    
     db.add(txn)
     db.commit()

@@ -5,6 +5,7 @@ from app.date_utils import now_datetime_tz
 from datetime import datetime, time
 import uuid
 from sqlalchemy import CheckConstraint, Column, Double, Text, Index, func
+from .park_users import ParkUsers
 
 class Status(str, Enum):
     open = "Open"
@@ -58,7 +59,15 @@ class Park(SQLModel, table=True):
     country: str
     latitude: float = Field(default=0, sa_column=Column(Double, nullable=False))
     longitude: float = Field(default=0, sa_column=Column(Double, nullable=False))
-    users: list["User"] = Relationship(back_populates="park", sa_relationship_kwargs={"foreign_keys": "[User.park_id]"})
+    users: list["User"] = Relationship(back_populates="park", sa_relationship_kwargs={"foreign_keys": "[User.park_id]"}) # Deprecated
+    park_users: list["User"] = Relationship(
+        back_populates="parks", 
+        link_model=ParkUsers,
+        sa_relationship_kwargs={
+            "primaryjoin": "Park.id == ParkUsers.park_id",
+            "secondaryjoin": "User.id == ParkUsers.user_id",
+        }
+    )
     enable_2fa: bool | None = Field(default=False)
     rating: float | None = Field(default=0)
     description: str | None = Field(default=None, sa_type=Text)

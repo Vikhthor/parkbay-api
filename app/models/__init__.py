@@ -10,3 +10,4 @@ from .user import User
 from .vehicle import Vehicle
 from .wallet_transaction import WalletTransaction
 from .wallet import Wallet
+from .park_users import ParkUsers

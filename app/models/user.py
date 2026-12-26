@@ -6,6 +6,7 @@ from datetime import datetime
 import uuid
 from .park import Park
 from .user_roles import UserRoles
+from .park_users import ParkUsers
 
 class UserType(str, Enum):
     customer = "Customer"
@@ -39,9 +40,17 @@ class User(SQLModel, table=True):
             "secondaryjoin": "UserRole.id == UserRoles.role_id",
         }
     )
+    parks: list[Park] = Relationship(
+        back_populates="park_users", 
+        link_model=ParkUsers,
+        sa_relationship_kwargs={
+            "primaryjoin": "User.id == ParkUsers.user_id",
+            "secondaryjoin": "Park.id == ParkUsers.park_id",
+        }
+    )
     is_online: bool | None = Field(default=False)
-    park_id: uuid.UUID | None = Field(default=None, index=True, foreign_key="park.id")
-    park: Park | None = Relationship(back_populates="users", sa_relationship_kwargs={"foreign_keys": "[User.park_id]"})
+    park_id: uuid.UUID | None = Field(default=None, index=True, foreign_key="park.id") # Deprecated
+    park: Park | None = Relationship(back_populates="users", sa_relationship_kwargs={"foreign_keys": "[User.park_id]"}) # Deprecated
     vehicles: list["Vehicle"] = Relationship(back_populates="user", sa_relationship_kwargs={"foreign_keys": "[Vehicle.user_id]"})
     # wallet_id: uuid.UUID | None = Field(default=None, index=True, foreign_key="wallet.id")
     wallet: Optional["Wallet"] = Relationship(

@@ -15,6 +15,9 @@ class ReservationFilterParams(FilterParams):
     park_id: UUID | None = None
     user_type: str | None = "Customer"
     customer_id: UUID | None = None
+    start_time: datetime | None = None
+    end_time: datetime | None = None
+    status: str | list[str] | None = None
 
 class VehicleModel(BaseModel):
     id: str | None = None
@@ -121,6 +124,18 @@ async def get_reservations(
         query_filters.append(Reservation.park_id == filter_query.park_id)
         if filter_query.customer_id:
             query_filters.append(Reservation.customer_id == filter_query.customer_id)
+
+    if filter_query.start_time:
+        query_filters.append(Reservation.start_time >= now_datetime_tz(filter_query.start_time))
+        
+    if filter_query.end_time:
+        query_filters.append(Reservation.start_time <= now_datetime_tz(filter_query.end_time))
+
+    if filter_query.status:
+        if(isinstance(filter_query.status, list)):
+            query_filters.append(col(Reservation.status).in_(filter_query.status))
+        else:
+            query_filters.append(Reservation.status <= filter_query.status)
     
     statement = select(
         Reservation
@@ -351,3 +366,44 @@ async def add_review(
     db.commit()
     db.refresh(user_review)
     return user_review
+
+@router.get("/verify-code")
+async def verify_access_code(
+    park_id: Annotated[UUID, Query()],
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    access_code: Annotated[str | None, Query()] = None,
+    license_number: Annotated[str | None, Query()] = None,
+):
+    """
+       Get filtered reservations
+    """
+    if not (access_code or license_number):
+        return
+
+    query_filters = [
+        Reservation.park_id == park_id,
+        col(Reservation.status).in_(["Reserved","Parked"])
+    ]
+    if access_code:
+        query_filters.append(
+            Reservation.access_code == access_code
+        )
+    elif license_number:
+        query_filters.append(
+            Vehicle.license_number == license_number
+        )
+    statement = select(
+        Reservation, Vehicle
+    ).where(
+        *query_filters
+    )
+    reservation = db.exec(statement).first()
+
+    resp_data = {
+        **reservation.model_dump(),
+        "park": reservation.park,
+        "vehicle": reservation.vehicle,
+        "created_by": reservation.created_by
+    }
+    return resp_data

@@ -104,6 +104,11 @@ async def login(
     db: Annotated[Session, Depends(get_db)]
 ):
     statement = select(User).where(User.email == form_data.username)
+    if not "@" in form_data.username:
+        phone_number = form_data.username
+        if phone_number.startswith("0"):
+            phone_number = f"{234}{phone_number[1:]}"
+        statement = select(User).where(User.phone == phone_number)
     user = db.exec(statement).first()
     if not user:
         # Prevent timing attacks that could be used to enumerate existing usernames.
@@ -264,13 +269,15 @@ async def signup_user(
         email = form_data.email,
         phone = form_data.phone,
         user_type = form_data.user_type,
-        park_id = form_data.park_id,
-        park = park,
+        park_id = form_data.park_id, # deprecated
+        park = park, # deprecated
         password = get_password_hash(form_data.password)
     )
     if is_default_user:
         admin_role = get_admin_role(park.id, user, db)
         user.roles = [admin_role]
+    if park:
+        user.parks = [park]
 
     db.add(user)
 
@@ -326,6 +333,7 @@ async def invite_user(
     if user_data.last_name:
         full_name = f"{user_data.first_name} {user_data.last_name}"
     
+    park = db.get(Park, user_data.park_id)
     user = User(
         first_name = user_data.first_name,
         last_name = user_data.last_name,
@@ -337,7 +345,8 @@ async def invite_user(
         disabled = user_data.disabled,
         active = user_data.active or False,
         roles = roles,
-        park_id = user_data.park_id,
+        park_id = user_data.park_id, # deprecated
+        parks = [park],
         password = get_password_hash(user_data.password)
     )
     db.add(user)
